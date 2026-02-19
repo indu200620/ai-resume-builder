@@ -1,0 +1,16 @@
+{
+    "name": "resume-builder",
+    "version": "1.0.0",
+    "description": "AI-Powered Resume Builder - MERN Stack",
+    "scripts": {
+        "start": "cd server && node server.js",
+        "server": "cd server && node server.js",
+        "client": "cd client && npm run dev",
+        "build": "cd client && npm run build",
+        "install-all": "cd server && npm install && cd ../client && npm install",
+        "render-build": "cd client && npm install && npm run build && cd ../server && npm install"
+    },
+    "engines": {
+        "node": ">=18.0.0"
+    }
+}
