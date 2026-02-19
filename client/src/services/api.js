@@ -24,8 +24,9 @@ export const getResume = (id) => API.get(`/resumes/${id}`);
 export const createResume = (data) => API.post('/resumes', data);
 export const updateResume = (id, data) => API.put(`/resumes/${id}`, data);
 export const deleteResume = (id) => API.delete(`/resumes/${id}`);
-export const generateShareLink = (id) => API.post(`/resumes/${id}/share`);
+export const generateShareLink = (id, data) => API.post(`/resumes/${id}/share`, data);
 export const getPublicResume = (shareId) => API.get(`/resumes/share/${shareId}`);
+export const verifySharePin = (shareId, pin) => API.post(`/resumes/share/${shareId}/verify`, { pin });
 
 // AI
 export const enhanceSummary = (data) => API.post('/ai/enhance-summary', data);

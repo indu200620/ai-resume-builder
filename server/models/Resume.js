@@ -59,6 +59,14 @@ const resumeSchema = new mongoose.Schema({
         unique: true,
         sparse: true,
     },
+    sharePin: {
+        type: String,
+        default: null,
+    },
+    isPublic: {
+        type: Boolean,
+        default: true,
+    },
 }, {
     timestamps: true,
 });

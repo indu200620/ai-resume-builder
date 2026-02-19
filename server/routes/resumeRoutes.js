@@ -8,11 +8,13 @@ const {
     deleteResume,
     generateShareLink,
     getPublicResume,
+    verifySharePin,
 } = require('../controllers/resumeController');
 const { protect } = require('../middleware/authMiddleware');
 
-// Public route - must be before /:id
+// Public routes - must be before /:id
 router.get('/share/:shareId', getPublicResume);
+router.post('/share/:shareId/verify', verifySharePin);
 
 // Protected routes
 router.route('/').get(protect, getResumes).post(protect, createResume);

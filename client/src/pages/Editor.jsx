@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Navbar from '../components/layout/Navbar';
 import ResumePreview from '../components/templates/ResumePreview';
 import { getResume, updateResume, generateShareLink, enhanceSummary, enhanceExperience } from '../services/api';
-import { HiPlus, HiTrash, HiDownload, HiShare, HiArrowLeft } from 'react-icons/hi';
+import { HiPlus, HiTrash, HiDownload, HiShare, HiArrowLeft, HiLockClosed, HiGlobe } from 'react-icons/hi';
 import toast from 'react-hot-toast';
 
 const tabs = ['Personal', 'Summary', 'Experience', 'Education', 'Projects', 'Skills'];
@@ -16,6 +16,8 @@ const Editor = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [aiLoading, setAiLoading] = useState({});
+    const [showShareModal, setShowShareModal] = useState(false);
+    const [shareSettings, setShareSettings] = useState({ isPublic: true, pin: '', shareUrl: '' });
     const [resume, setResume] = useState({
         title: '', template: 'professional',
         personalInfo: { fullName: '', email: '', phone: '', location: '', linkedin: '', portfolio: '', jobTitle: '' },
@@ -132,12 +134,22 @@ const Editor = () => {
         }
     };
 
-    const handleShare = async () => {
+    const handleOpenShareModal = () => {
+        setShareSettings({ isPublic: resume.isPublic !== false, pin: '', shareUrl: '' });
+        setShowShareModal(true);
+    };
+
+    const handleGenerateShare = async () => {
         try {
-            const { data } = await generateShareLink(id);
+            const payload = {
+                isPublic: shareSettings.isPublic,
+                pin: shareSettings.isPublic ? null : shareSettings.pin || null,
+            };
+            const { data } = await generateShareLink(id, payload);
             const url = `${window.location.origin}/resume/${data.shareId}`;
+            setShareSettings(prev => ({ ...prev, shareUrl: url }));
             await navigator.clipboard.writeText(url);
-            toast.success('Share link copied to clipboard!');
+            toast.success(`${shareSettings.isPublic ? 'Public' : 'Private'} share link copied!`);
         } catch (err) {
             toast.error('Failed to generate share link');
         }
@@ -178,7 +190,7 @@ const Editor = () => {
                                 <option value="modern">Modern</option>
                                 <option value="minimal">Minimal</option>
                             </select>
-                            <button className="btn btn-secondary btn-sm" onClick={handleShare}><HiShare /> Share</button>
+                            <button className="btn btn-secondary btn-sm" onClick={handleOpenShareModal}><HiShare /> Share</button>
                             <button className="btn btn-primary btn-sm" onClick={handleDownloadPDF}><HiDownload /> PDF</button>
                         </div>
                     </div>
@@ -426,6 +438,93 @@ const Editor = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Share Modal with Public/Private PIN */}
+            {showShareModal && (
+                <div className="modal-overlay" onClick={() => setShowShareModal(false)}>
+                    <div className="modal glass" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+                        <h2 style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <HiShare style={{ color: 'var(--primary)' }} /> Share Resume
+                        </h2>
+
+                        {/* Public / Private Toggle */}
+                        <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
+                            <button
+                                onClick={() => setShareSettings(prev => ({ ...prev, isPublic: true, pin: '' }))}
+                                style={{
+                                    flex: 1, padding: '14px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
+                                    border: `2px solid ${shareSettings.isPublic ? 'var(--primary)' : 'var(--border)'}`,
+                                    background: shareSettings.isPublic ? 'rgba(108, 99, 255, 0.15)' : 'var(--bg-input)',
+                                    color: 'var(--text-primary)', transition: 'var(--transition)',
+                                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
+                                }}
+                            >
+                                <HiGlobe style={{ fontSize: '1.5rem', color: shareSettings.isPublic ? 'var(--primary)' : 'var(--text-muted)' }} />
+                                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Public</span>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Anyone with the link</span>
+                            </button>
+
+                            <button
+                                onClick={() => setShareSettings(prev => ({ ...prev, isPublic: false }))}
+                                style={{
+                                    flex: 1, padding: '14px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
+                                    border: `2px solid ${!shareSettings.isPublic ? '#FF6B9D' : 'var(--border)'}`,
+                                    background: !shareSettings.isPublic ? 'rgba(255, 107, 157, 0.15)' : 'var(--bg-input)',
+                                    color: 'var(--text-primary)', transition: 'var(--transition)',
+                                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
+                                }}
+                            >
+                                <HiLockClosed style={{ fontSize: '1.5rem', color: !shareSettings.isPublic ? '#FF6B9D' : 'var(--text-muted)' }} />
+                                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Private</span>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Requires PIN to view</span>
+                            </button>
+                        </div>
+
+                        {/* PIN Input (only for private) */}
+                        {!shareSettings.isPublic && (
+                            <div className="form-group" style={{ marginBottom: '20px' }}>
+                                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <HiLockClosed style={{ color: '#FF6B9D' }} /> Set Access PIN
+                                </label>
+                                <input
+                                    className="form-input"
+                                    type="text"
+                                    maxLength={6}
+                                    placeholder="Enter 4-6 digit PIN"
+                                    value={shareSettings.pin}
+                                    onChange={(e) => setShareSettings(prev => ({ ...prev, pin: e.target.value.replace(/[^0-9]/g, '') }))}
+                                    style={{ letterSpacing: '0.3em', fontSize: '1.2rem', textAlign: 'center', fontWeight: 700 }}
+                                />
+                                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                                    Viewers must enter this PIN to access your resume
+                                </p>
+                            </div>
+                        )}
+
+                        {/* Generated URL */}
+                        {shareSettings.shareUrl && (
+                            <div style={{ padding: '12px 16px', background: 'rgba(0, 212, 170, 0.1)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(0, 212, 170, 0.3)', marginBottom: '16px' }}>
+                                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '4px' }}>Share Link (copied to clipboard):</p>
+                                <p style={{ fontSize: '0.85rem', fontFamily: 'monospace', wordBreak: 'break-all', color: '#00D4AA' }}>{shareSettings.shareUrl}</p>
+                                {!shareSettings.isPublic && shareSettings.pin && (
+                                    <p style={{ fontSize: '0.8rem', color: '#FF6B9D', marginTop: '8px' }}>🔒 PIN: {shareSettings.pin}</p>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="modal-actions">
+                            <button className="btn btn-secondary" onClick={() => setShowShareModal(false)}>Cancel</button>
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleGenerateShare}
+                                disabled={!shareSettings.isPublic && shareSettings.pin.length < 4}
+                            >
+                                {shareSettings.shareUrl ? 'Update & Copy Link' : 'Generate Link'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     );
 };

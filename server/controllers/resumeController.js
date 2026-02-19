@@ -93,7 +93,7 @@ const deleteResume = async (req, res) => {
     }
 };
 
-// @desc    Generate share link
+// @desc    Generate share link with optional PIN
 // @route   POST /api/resumes/:id/share
 const generateShareLink = async (req, res) => {
     try {
@@ -107,17 +107,33 @@ const generateShareLink = async (req, res) => {
 
         if (!resume.shareId) {
             resume.shareId = uuidv4().slice(0, 8);
-            await resume.save();
         }
 
-        res.json({ shareId: resume.shareId });
+        // Update privacy settings
+        if (req.body.isPublic !== undefined) {
+            resume.isPublic = req.body.isPublic;
+        }
+        if (req.body.pin !== undefined) {
+            resume.sharePin = req.body.pin || null;
+            if (req.body.pin) {
+                resume.isPublic = false;
+            }
+        }
+
+        await resume.save();
+
+        res.json({
+            shareId: resume.shareId,
+            isPublic: resume.isPublic,
+            hasPin: !!resume.sharePin,
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Server error' });
     }
 };
 
-// @desc    Get public resume by shareId
+// @desc    Get public resume by shareId (checks PIN if private)
 // @route   GET /api/resumes/share/:shareId
 const getPublicResume = async (req, res) => {
     try {
@@ -125,6 +141,37 @@ const getPublicResume = async (req, res) => {
         if (!resume) {
             return res.status(404).json({ message: 'Resume not found' });
         }
+
+        // If resume is private and has a PIN, return metadata only (require PIN verification)
+        if (!resume.isPublic && resume.sharePin) {
+            return res.json({
+                requiresPin: true,
+                title: resume.title,
+                personalInfo: { fullName: resume.personalInfo?.fullName },
+            });
+        }
+
+        res.json(resume);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
+    }
+};
+
+// @desc    Verify PIN and get private resume
+// @route   POST /api/resumes/share/:shareId/verify
+const verifySharePin = async (req, res) => {
+    try {
+        const resume = await Resume.findOne({ shareId: req.params.shareId });
+        if (!resume) {
+            return res.status(404).json({ message: 'Resume not found' });
+        }
+
+        const { pin } = req.body;
+        if (!pin || pin !== resume.sharePin) {
+            return res.status(401).json({ message: 'Incorrect PIN' });
+        }
+
         res.json(resume);
     } catch (error) {
         console.error(error);
@@ -140,4 +187,5 @@ module.exports = {
     deleteResume,
     generateShareLink,
     getPublicResume,
+    verifySharePin,
 };
