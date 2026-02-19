@@ -1,0 +1,34 @@
+John Smith
+john.smith@email.com
++1 555 123 4567
+San Francisco, CA
+linkedin.com/in/johnsmith
+
+Professional Summary
+Experienced software engineer with 5+ years of experience in full-stack development.
+
+Experience
+Senior Developer
+Google
+Jan 2022 - Present
+• Led a team of 5 engineers building microservices
+• Improved system performance by 40%
+
+Junior Developer
+Microsoft
+Jun 2019 - Dec 2021
+• Built REST APIs using Node.js and Express
+• Implemented CI/CD pipelines
+
+Education
+Bachelor of Science in Computer Science
+Stanford University
+2015 - 2019
+
+Skills
+JavaScript, Python, React, Node.js, MongoDB, Docker, AWS, Git
+
+Projects
+E-Commerce Platform
+Built a full-stack e-commerce platform using MERN stack
+https://github.com/johnsmith/ecommerce

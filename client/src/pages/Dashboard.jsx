@@ -14,7 +14,7 @@ const Dashboard = () => {
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showUploadModal, setShowUploadModal] = useState(false);
     const [newTitle, setNewTitle] = useState('');
-    const [uploadState, setUploadState] = useState({ step: 'idle', file: null }); // idle, uploading, parsing, creating, done, error
+    const [uploadState, setUploadState] = useState({ step: 'idle', file: null });
     const [dragActive, setDragActive] = useState(false);
     const fileRef = useRef(null);
 
@@ -65,47 +65,71 @@ const Dashboard = () => {
         setUploadState({ step: 'uploading', file });
 
         try {
-            // Step 1: Upload and extract text
+            // Step 1: Upload PDF and extract text
             const formData = new FormData();
             formData.append('resume', file);
             const { data: uploadData } = await uploadResumePDF(formData);
-            setUploadState({ step: 'parsing', file });
 
-            // Step 2: Parse with AI
-            let parsedData = {};
-            try {
-                const { data } = await parseResumeAI({ text: uploadData.text });
-                parsedData = data;
-                setUploadState({ step: 'creating', file });
-            } catch (aiErr) {
-                // AI not configured — create resume with raw text as summary
-                parsedData = {
-                    summary: uploadData.text.substring(0, 2000),
-                    personalInfo: { fullName: file.name.replace('.pdf', '').replace(/[_-]/g, ' ') },
-                };
-                setUploadState({ step: 'creating', file });
-                toast('AI parsing unavailable — resume created with raw text. You can edit it manually.', { icon: 'ℹ️' });
+            if (!uploadData.text || uploadData.text.trim().length === 0) {
+                throw new Error('Could not extract text from PDF');
             }
 
-            // Step 3: Create and populate resume
+            setUploadState({ step: 'parsing', file });
+
+            // Step 2: Parse with AI or regex fallback (server handles both)
+            const { data: parsedData } = await parseResumeAI({ text: uploadData.text });
+            setUploadState({ step: 'creating', file });
+
+            // Step 3: Create resume with parsed data
             const title = parsedData.personalInfo?.fullName
                 ? `${parsedData.personalInfo.fullName}'s Resume`
-                : file.name.replace('.pdf', '');
+                : file.name.replace('.pdf', '').replace(/[_-]/g, ' ');
+
             const { data: newResume } = await createResume({ title });
-            await updateResume(newResume._id, { ...parsedData, title });
+
+            // Build the update data, ensuring all fields are properly mapped
+            const updateData = {
+                title,
+                personalInfo: {
+                    fullName: parsedData.personalInfo?.fullName || '',
+                    email: parsedData.personalInfo?.email || '',
+                    phone: parsedData.personalInfo?.phone || '',
+                    location: parsedData.personalInfo?.location || '',
+                    linkedin: parsedData.personalInfo?.linkedin || '',
+                    portfolio: parsedData.personalInfo?.portfolio || '',
+                    jobTitle: parsedData.personalInfo?.jobTitle || '',
+                },
+                summary: parsedData.summary || '',
+                experience: Array.isArray(parsedData.experience) ? parsedData.experience : [],
+                education: Array.isArray(parsedData.education) ? parsedData.education : [],
+                projects: Array.isArray(parsedData.projects) ? parsedData.projects : [],
+                skills: Array.isArray(parsedData.skills) ? parsedData.skills : [],
+            };
+
+            await updateResume(newResume._id, updateData);
 
             setUploadState({ step: 'done', file });
-            toast.success('Resume imported successfully!');
+
+            // Show what was extracted
+            const extracted = [];
+            if (updateData.personalInfo.fullName) extracted.push('name');
+            if (updateData.personalInfo.email) extracted.push('email');
+            if (updateData.experience.length) extracted.push(`${updateData.experience.length} jobs`);
+            if (updateData.education.length) extracted.push(`${updateData.education.length} education`);
+            if (updateData.skills.length) extracted.push(`${updateData.skills.length} skills`);
+            if (updateData.projects.length) extracted.push(`${updateData.projects.length} projects`);
+
+            toast.success(`Resume imported! Extracted: ${extracted.join(', ') || 'basic info'}`);
 
             setTimeout(() => {
                 setShowUploadModal(false);
                 setUploadState({ step: 'idle', file: null });
                 navigate(`/editor/${newResume._id}`);
-            }, 800);
+            }, 1200);
         } catch (err) {
             console.error('Upload error:', err);
             setUploadState({ step: 'error', file });
-            toast.error('Failed to process resume');
+            toast.error(err.response?.data?.message || err.message || 'Failed to process resume');
         }
     };
 
@@ -114,7 +138,6 @@ const Dashboard = () => {
         if (file) processUpload(file);
     };
 
-    // Drag and drop handlers
     const handleDrag = useCallback((e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -137,7 +160,7 @@ const Dashboard = () => {
 
     const uploadSteps = [
         { key: 'uploading', label: 'Uploading PDF', icon: '📤' },
-        { key: 'parsing', label: 'AI Parsing Resume', icon: '🤖' },
+        { key: 'parsing', label: 'Extracting Resume Data', icon: '🔍' },
         { key: 'creating', label: 'Creating Resume', icon: '✨' },
         { key: 'done', label: 'Done!', icon: '✅' },
     ];
@@ -175,22 +198,19 @@ const Dashboard = () => {
                         <div className="loading-container"><div className="spinner"></div></div>
                     ) : (
                         <div className="resumes-grid">
-                            {/* Create New Card */}
                             <div className="card create-card" onClick={() => setShowCreateModal(true)}>
                                 <div className="create-card-icon"><HiPlus /></div>
                                 <p>Create New Resume</p>
                             </div>
 
-                            {/* Upload Existing Card */}
                             <div className="card create-card" onClick={() => setShowUploadModal(true)} style={{ borderColor: 'var(--primary)', borderStyle: 'dashed' }}>
                                 <div className="create-card-icon" style={{ background: 'linear-gradient(135deg, #FF6B9D, #6C63FF)' }}>
                                     <HiUpload />
                                 </div>
                                 <p>Upload Existing Resume</p>
-                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>PDF • AI-powered parsing</span>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>PDF • Auto-extract data</span>
                             </div>
 
-                            {/* Existing Resume Cards */}
                             {resumes.map((resume) => (
                                 <div key={resume._id} className="card resume-card">
                                     <div className="resume-card-preview" onClick={() => navigate(`/editor/${resume._id}`)} style={{ cursor: 'pointer' }}>
@@ -245,10 +265,9 @@ const Dashboard = () => {
                         {uploadState.step === 'idle' || uploadState.step === 'error' ? (
                             <>
                                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '20px' }}>
-                                    Upload your existing PDF resume and our AI will automatically extract and organize all your information.
+                                    Upload your PDF resume and we'll automatically extract your name, experience, education, skills, and more.
                                 </p>
 
-                                {/* Drag & Drop Zone */}
                                 <div
                                     onDragEnter={handleDrag}
                                     onDragLeave={handleDrag}
@@ -277,14 +296,14 @@ const Dashboard = () => {
                                 </div>
 
                                 {uploadState.step === 'error' && (
-                                    <p style={{ color: '#FF4757', fontSize: '0.85rem', textAlign: 'center' }}>
-                                        Upload failed. Please try again.
+                                    <p style={{ color: '#FF4757', fontSize: '0.85rem', textAlign: 'center', marginBottom: '12px' }}>
+                                        Upload failed. Please try again with a different PDF.
                                     </p>
                                 )}
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', background: 'rgba(108, 99, 255, 0.1)', borderRadius: 'var(--radius-sm)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                                     <span style={{ fontSize: '1.2rem' }}>✨</span>
-                                    <span>AI will extract your name, experience, education, skills, and more automatically</span>
+                                    <span>We'll extract name, email, experience, education, skills, projects, and more automatically</span>
                                 </div>
 
                                 <div className="modal-actions" style={{ marginTop: '20px' }}>
@@ -292,7 +311,6 @@ const Dashboard = () => {
                                 </div>
                             </>
                         ) : (
-                            /* Upload Progress */
                             <div style={{ padding: '20px 0' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px', padding: '12px 16px', background: 'var(--bg-input)', borderRadius: 'var(--radius-sm)' }}>
                                     <HiDocumentText style={{ fontSize: '1.5rem', color: 'var(--primary)' }} />
