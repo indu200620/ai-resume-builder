@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useDispatch, useSelector } from 'react-redux';
+import { logout } from '../../store/authSlice';
 import { HiMenu, HiX } from 'react-icons/hi';
 
 const Navbar = () => {
-    const { user, logout } = useAuth();
+    const { user } = useSelector((state) => state.auth);
+    const dispatch = useDispatch();
     const navigate = useNavigate();
     const [scrolled, setScrolled] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -16,7 +18,7 @@ const Navbar = () => {
     }, []);
 
     const handleLogout = () => {
-        logout();
+        dispatch(logout());
         navigate('/');
     };
 

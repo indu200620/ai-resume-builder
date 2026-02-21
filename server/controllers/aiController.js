@@ -7,62 +7,105 @@ const getGenAI = () => {
   return new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 };
 
+// ── Local enhancement fallback (no AI needed) ──
+function enhanceSummaryLocal(summary, jobTitle) {
+  const title = jobTitle || 'professional';
+  const sentences = summary.split(/[.!?]+/).map(s => s.trim()).filter(Boolean);
+  if (sentences.length === 0) return `Results-driven ${title} with a proven track record of delivering high-quality outcomes. Passionate about leveraging cutting-edge technologies and best practices to drive innovation and business growth.`;
+
+  // Strengthen weak openings
+  let enhanced = sentences.map(s => {
+    s = s.replace(/^I am/i, 'Accomplished ' + title);
+    s = s.replace(/^I have/i, 'Brings');
+    s = s.replace(/^I /i, 'Demonstrated ability to ');
+    s = s.replace(/good at/i, 'proficient in');
+    s = s.replace(/worked on/i, 'spearheaded');
+    s = s.replace(/helped/i, 'drove');
+    s = s.replace(/responsible for/i, 'led');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }).join('. ') + '.';
+
+  if (!enhanced.toLowerCase().includes(title.toLowerCase())) {
+    enhanced = `Results-driven ${title} — ${enhanced}`;
+  }
+  return enhanced;
+}
+
+function enhanceExperienceLocal(description, position, company) {
+  if (!description || description.trim().length < 10) {
+    return `• Led key initiatives as ${position || 'team member'} at ${company || 'the organization'}, driving measurable results\n• Collaborated with cross-functional teams to deliver projects on time and within budget\n• Implemented process improvements that enhanced team productivity and code quality`;
+  }
+
+  const lines = description.split(/[\n•\-\*]+/).map(s => s.trim()).filter(s => s.length > 5);
+  const actionVerbs = ['Spearheaded', 'Engineered', 'Architected', 'Orchestrated', 'Optimized', 'Streamlined', 'Implemented', 'Drove', 'Delivered', 'Championed'];
+
+  const enhanced = lines.map((line, i) => {
+    line = line.replace(/^(I |We |My )/i, '');
+    line = line.replace(/^(worked on|helped|was responsible for|did|made)\s/i, '');
+    const verb = actionVerbs[i % actionVerbs.length];
+    const first = line.charAt(0).toLowerCase() + line.slice(1);
+    return `• ${verb} ${first}`;
+  });
+
+  return enhanced.join('\n');
+}
+
 // @desc    Enhance professional summary with AI
 // @route   POST /api/ai/enhance-summary
 const enhanceSummary = async (req, res) => {
+  const { summary, jobTitle } = req.body;
+
   try {
     const genAI = getGenAI();
-    if (!genAI) {
-      return res.status(400).json({ message: 'Gemini API key not configured' });
-    }
-
-    const { summary, jobTitle } = req.body;
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
-    const prompt = `You are an expert resume writer. Enhance the following professional summary to make it more compelling, ATS-friendly, and professional. Keep it concise (3-4 sentences max). The person's job title/role is: "${jobTitle || 'Professional'}".
+    if (genAI) {
+      const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+      const prompt = `You are an expert resume writer. Enhance the following professional summary to make it more compelling, ATS-friendly, and professional. Keep it concise (3-4 sentences max). The person's job title/role is: "${jobTitle || 'Professional'}".
 
 Current summary: "${summary}"
 
 Return ONLY the enhanced summary text, no quotes, no explanation, no formatting.`;
 
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const enhanced = response.text().trim();
-
-    res.json({ enhanced });
+      const result = await model.generateContent(prompt);
+      const response = await result.response;
+      const enhanced = response.text().trim();
+      return res.json({ enhanced });
+    }
   } catch (error) {
-    console.error('AI Summary Error:', error);
-    res.status(500).json({ message: 'AI enhancement failed' });
+    console.error('Gemini API failed, using local fallback:', error.message);
   }
+
+  // Local fallback
+  const enhanced = enhanceSummaryLocal(summary, jobTitle);
+  res.json({ enhanced });
 };
 
 // @desc    Enhance experience description with AI
 // @route   POST /api/ai/enhance-experience
 const enhanceExperience = async (req, res) => {
+  const { description, position, company } = req.body;
+
   try {
     const genAI = getGenAI();
-    if (!genAI) {
-      return res.status(400).json({ message: 'Gemini API key not configured' });
-    }
-
-    const { description, position, company } = req.body;
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
-    const prompt = `You are an expert resume writer. Enhance the following job description for a "${position}" role at "${company}". Make it more impactful with action verbs, quantified achievements where possible, and ATS-friendly keywords. Use bullet points (use • character). Keep it professional and concise.
+    if (genAI) {
+      const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+      const prompt = `You are an expert resume writer. Enhance the following job description for a "${position}" role at "${company}". Make it more impactful with action verbs, quantified achievements where possible, and ATS-friendly keywords. Use bullet points (use • character). Keep it professional and concise.
 
 Current description: "${description}"
 
 Return ONLY the enhanced description, no quotes, no explanation. Use • for bullet points, one per line.`;
 
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const enhanced = response.text().trim();
-
-    res.json({ enhanced });
+      const result = await model.generateContent(prompt);
+      const response = await result.response;
+      const enhanced = response.text().trim();
+      return res.json({ enhanced });
+    }
   } catch (error) {
-    console.error('AI Experience Error:', error);
-    res.status(500).json({ message: 'AI enhancement failed' });
+    console.error('Gemini API failed, using local fallback:', error.message);
   }
+
+  // Local fallback
+  const enhanced = enhanceExperienceLocal(description, position, company);
+  res.json({ enhanced });
 };
 
 // ── Regex-based fallback parser (no AI required) ──
@@ -331,7 +374,8 @@ ${text}`;
         let parsed = response.text().trim();
 
         // Clean potential markdown code block wrapping
-        parsed = parsed.replace(/```json\n?/g, '').replace(/```\n?/g, '');
+        // Replace markdown code blocks like ```json ... ``` or just ``` ... ```
+        parsed = parsed.replace(/^```json\s*/, '').replace(/^```\s*/, '').replace(/\s*```$/, '');
 
         const resumeData = JSON.parse(parsed);
         return res.json(resumeData);

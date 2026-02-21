@@ -16,6 +16,10 @@ const resumeSchema = new mongoose.Schema({
         enum: ['professional', 'modern', 'minimal'],
         default: 'professional',
     },
+    themeColor: {
+        type: String,
+        default: '#4F46E5', // Indigo-600
+    },
     personalInfo: {
         fullName: { type: String, default: '' },
         email: { type: String, default: '' },
@@ -24,6 +28,7 @@ const resumeSchema = new mongoose.Schema({
         linkedin: { type: String, default: '' },
         portfolio: { type: String, default: '' },
         jobTitle: { type: String, default: '' },
+        profilePicture: { type: String, default: '' },
     },
     summary: {
         type: String,

@@ -20,3 +20,14 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Test & debug files
+server/test_*.js
+server/full_error*.txt
+server/server_error*.log
+test_resume.*
+
+# Misc
+*.resolved
+implementation_plan*
+task.md*

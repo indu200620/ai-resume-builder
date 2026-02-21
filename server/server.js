@@ -31,12 +31,25 @@ app.get('/api/health', (req, res) => {
     res.json({ status: 'Server is running' });
 });
 
+// Serve uploaded files (local fallback for ImageKit)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 // Serve frontend in production
-if (process.env.NODE_ENV === 'production') {
-    app.use(express.static(path.join(__dirname, '../client/dist')));
-    app.get('*', (req, res) => {
-        res.sendFile(path.resolve(__dirname, '../client/dist/index.html'));
+const clientDist = path.join(__dirname, '../client/dist');
+
+const fs = require('fs');
+if (fs.existsSync(clientDist)) {
+    console.log('Serving frontend from:', clientDist);
+    app.use(express.static(clientDist));
+
+    // SPA fallback — let React Router handle non-API routes
+    app.get('/{*splat}', (req, res, next) => {
+        if (req.path.startsWith('/api')) return next();
+        res.sendFile(path.join(clientDist, 'index.html'));
     });
+} else {
+    console.warn('Frontend build not found at:', clientDist);
+    console.warn('Run "npm run build" in the client directory first.');
 }
 
 // Error handling middleware

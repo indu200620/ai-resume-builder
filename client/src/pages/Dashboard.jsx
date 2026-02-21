@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import Navbar from '../components/layout/Navbar';
-import { useAuth } from '../context/AuthContext';
 import { getResumes, createResume, deleteResume as deleteResumeAPI, uploadResumePDF, parseResumeAI, updateResume } from '../services/api';
 import { HiPlus, HiPencil, HiTrash, HiUpload, HiDocumentText, HiCloudUpload } from 'react-icons/hi';
 import toast from 'react-hot-toast';
 
 const Dashboard = () => {
-    const { user } = useAuth();
+    const { user } = useSelector((state) => state.auth);
     const navigate = useNavigate();
     const [resumes, setResumes] = useState([]);
     const [loading, setLoading] = useState(true);

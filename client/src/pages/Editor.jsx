@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Navbar from '../components/layout/Navbar';
 import ResumePreview from '../components/templates/ResumePreview';
-import { getResume, updateResume, generateShareLink, enhanceSummary, enhanceExperience } from '../services/api';
-import { HiPlus, HiTrash, HiDownload, HiShare, HiArrowLeft, HiLockClosed, HiGlobe } from 'react-icons/hi';
+import { getResume, updateResume, generateShareLink, enhanceSummary, enhanceExperience, uploadImage } from '../services/api';
+import { HiPlus, HiTrash, HiDownload, HiShare, HiArrowLeft, HiLockClosed, HiGlobe, HiCamera, HiSparkles, HiColorSwatch, HiTemplate } from 'react-icons/hi';
 import toast from 'react-hot-toast';
 
 const tabs = ['Personal', 'Summary', 'Experience', 'Education', 'Projects', 'Skills'];
@@ -16,11 +16,14 @@ const Editor = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [aiLoading, setAiLoading] = useState({});
+    const [uploadingImg, setUploadingImg] = useState(false);
+    const [removeBg, setRemoveBg] = useState(false);
     const [showShareModal, setShowShareModal] = useState(false);
     const [shareSettings, setShareSettings] = useState({ isPublic: true, pin: '', shareUrl: '' });
+    const [skillInput, setSkillInput] = useState('');
     const [resume, setResume] = useState({
-        title: '', template: 'professional',
-        personalInfo: { fullName: '', email: '', phone: '', location: '', linkedin: '', portfolio: '', jobTitle: '' },
+        title: '', template: 'professional', themeColor: '#4F46E5',
+        personalInfo: { fullName: '', email: '', phone: '', location: '', linkedin: '', portfolio: '', jobTitle: '', profilePicture: '' },
         summary: '', experience: [], education: [], projects: [], skills: [],
     });
 
@@ -29,6 +32,15 @@ const Editor = () => {
             try {
                 const { data } = await getResume(id);
                 setResume(data);
+                // Initialize share settings if available
+                if (data.shareId) {
+                    setShareSettings(prev => ({
+                        ...prev,
+                        isPublic: data.isPublic,
+                        shareUrl: `${window.location.origin}/resume/${data.shareId}`,
+                        pin: data.sharePin || ''
+                    }));
+                }
             } catch (err) {
                 toast.error('Failed to load resume');
                 navigate('/dashboard');
@@ -67,32 +79,65 @@ const Editor = () => {
         autoSave(updated);
     };
 
-    const updateArrayItem = (arrayName, index, field, value) => {
-        const arr = [...resume[arrayName]];
-        arr[index] = { ...arr[index], [field]: value };
-        const updated = { ...resume, [arrayName]: arr };
+    const handleImageUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        setUploadingImg(true);
+        const formData = new FormData();
+        formData.append('image', file);
+        formData.append('removeBg', removeBg);
+
+        try {
+            const { data } = await uploadImage(formData);
+            updatePersonalInfo('profilePicture', data.url);
+            toast.success('Profile picture uploaded!');
+        } catch (err) {
+            toast.error('Image upload failed');
+        } finally {
+            setUploadingImg(false);
+        }
+    };
+
+    const addArrayItem = (field, item) => {
+        const updated = { ...resume, [field]: [...resume[field], item] };
         setResume(updated);
         autoSave(updated);
     };
 
-    const addArrayItem = (arrayName, template) => {
-        const updated = { ...resume, [arrayName]: [...resume[arrayName], template] };
+    const removeArrayItem = (field, index) => {
+        const updated = { ...resume, [field]: resume[field].filter((_, i) => i !== index) };
         setResume(updated);
         autoSave(updated);
     };
 
-    const removeArrayItem = (arrayName, index) => {
-        const arr = resume[arrayName].filter((_, i) => i !== index);
-        const updated = { ...resume, [arrayName]: arr };
+    const updateArrayItem = (field, index, subField, value) => {
+        const newArray = [...resume[field]];
+        newArray[index] = { ...newArray[index], [subField]: value };
+        const updated = { ...resume, [field]: newArray };
+        setResume(updated);
+        autoSave(updated);
+    };
+
+    const addSkill = () => {
+        if (!skillInput.trim()) return;
+        const updated = { ...resume, skills: [...resume.skills, skillInput.trim()] };
+        setResume(updated);
+        setSkillInput('');
+        autoSave(updated);
+    };
+
+    const removeSkill = (index) => {
+        const updated = { ...resume, skills: resume.skills.filter((_, i) => i !== index) };
         setResume(updated);
         autoSave(updated);
     };
 
     const handleAIEnhanceSummary = async () => {
-        if (!resume.summary) return toast.error('Write a summary first');
+        if (!resume.summary) return toast.error('Please write something first');
         setAiLoading(prev => ({ ...prev, summary: true }));
         try {
-            const { data } = await enhanceSummary({ summary: resume.summary, jobTitle: resume.personalInfo.jobTitle });
+            const { data } = await enhanceSummary({ summary: resume.summary, jobTitle: resume.personalInfo?.jobTitle });
             updateField('summary', data.enhanced);
             toast.success('Summary enhanced!');
         } catch (err) {
@@ -104,12 +149,17 @@ const Editor = () => {
 
     const handleAIEnhanceExp = async (index) => {
         const exp = resume.experience[index];
-        if (!exp.description) return toast.error('Write a description first');
+        if (!exp.description && !exp.position) return toast.error('Please add some details first');
+
         setAiLoading(prev => ({ ...prev, [`exp_${index}`]: true }));
         try {
-            const { data } = await enhanceExperience({ description: exp.description, position: exp.position, company: exp.company });
+            const { data } = await enhanceExperience({
+                position: exp.position,
+                company: exp.company,
+                description: exp.description
+            });
             updateArrayItem('experience', index, 'description', data.enhanced);
-            toast.success('Description enhanced!');
+            toast.success('Experience enhanced!');
         } catch (err) {
             toast.error('AI enhancement failed');
         } finally {
@@ -117,97 +167,149 @@ const Editor = () => {
         }
     };
 
-    const handleDownloadPDF = async () => {
-        const el = previewRef.current;
-        if (!el) return;
-        try {
-            const html2pdf = (await import('html2pdf.js')).default;
-            html2pdf().set({
-                margin: 0, filename: `${resume.title || 'resume'}.pdf`,
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-            }).from(el).save();
-            toast.success('PDF downloaded!');
-        } catch (err) {
-            toast.error('PDF download failed');
-        }
-    };
-
-    const handleOpenShareModal = () => {
-        setShareSettings({ isPublic: resume.isPublic !== false, pin: '', shareUrl: '' });
-        setShowShareModal(true);
-    };
-
     const handleGenerateShare = async () => {
         try {
-            const payload = {
+            const { data } = await generateShareLink(id, {
                 isPublic: shareSettings.isPublic,
-                pin: shareSettings.isPublic ? null : shareSettings.pin || null,
-            };
-            const { data } = await generateShareLink(id, payload);
-            const url = `${window.location.origin}/resume/${data.shareId}`;
-            setShareSettings(prev => ({ ...prev, shareUrl: url }));
-            await navigator.clipboard.writeText(url);
-            toast.success(`${shareSettings.isPublic ? 'Public' : 'Private'} share link copied!`);
+                pin: shareSettings.isPublic ? null : shareSettings.pin
+            });
+
+            const link = `${window.location.origin}/resume/${data.shareId}`;
+            setShareSettings(prev => ({ ...prev, shareUrl: link }));
+
+            await navigator.clipboard.writeText(link);
+            toast.success('Link copied to clipboard!');
         } catch (err) {
-            toast.error('Failed to generate share link');
+            toast.error('Failed to generate link');
         }
     };
 
-    // Skills input
-    const [skillInput, setSkillInput] = useState('');
-    const addSkill = () => {
-        if (!skillInput.trim()) return;
-        const updated = { ...resume, skills: [...resume.skills, skillInput.trim()] };
-        setResume(updated);
-        autoSave(updated);
-        setSkillInput('');
+    const handleDownload = () => {
+        window.print();
     };
 
-    const removeSkill = (index) => {
-        const updated = { ...resume, skills: resume.skills.filter((_, i) => i !== index) };
-        setResume(updated);
-        autoSave(updated);
-    };
-
-    if (loading) return <><Navbar /><div className="loading-container" style={{ minHeight: '100vh' }}><div className="spinner"></div></div></>;
+    if (loading) return <div className="loading-container"><div className="spinner"></div></div>;
 
     return (
         <>
             <Navbar />
-            <div className="editor-page">
-                <div className="container">
-                    <div className="editor-toolbar">
-                        <div className="editor-toolbar-left">
-                            <button className="btn btn-secondary btn-sm" onClick={() => navigate('/dashboard')}><HiArrowLeft /> Back</button>
-                            <input type="text" className="form-input" style={{ width: '260px', padding: '8px 12px' }} value={resume.title} onChange={(e) => updateField('title', e.target.value)} />
+            <div className="editor-container">
+                <div className="editor-sidebar">
+                    <div className="editor-tabs">
+                        <button className="back-btn" onClick={() => navigate('/dashboard')}>
+                            <HiArrowLeft /> Back
+                        </button>
+                        {tabs.map(tab => (
+                            <button
+                                key={tab}
+                                className={`editor-tab ${activeTab === tab ? 'active' : ''}`}
+                                onClick={() => setActiveTab(tab)}
+                            >
+                                {tab}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="editor-main">
+                    <div className="editor-header-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', padding: '0 20px' }}>
+                        <div>
+                            <h2 style={{ margin: 0 }}>{resume.title || 'Untitled Resume'}</h2>
                             {saving && <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Saving...</span>}
                         </div>
-                        <div className="editor-toolbar-right">
-                            <select className="template-select" value={resume.template} onChange={(e) => updateField('template', e.target.value)}>
+                        <div style={{ display: 'flex', gap: '10px' }}>
+                            <button className="btn btn-secondary" onClick={() => setShowShareModal(true)}>
+                                <HiShare /> Share
+                            </button>
+                            <button className="btn btn-primary" onClick={handleDownload}>
+                                <HiDownload /> Download PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Template & Theme Toolbar */}
+                    <div className="editor-toolbar">
+                        <div className="editor-toolbar-left">
+                            <HiTemplate style={{ color: 'var(--primary)', fontSize: '1.1rem' }} />
+                            <select
+                                className="template-select"
+                                value={resume.template}
+                                onChange={(e) => updateField('template', e.target.value)}
+                            >
                                 <option value="professional">Professional</option>
                                 <option value="modern">Modern</option>
                                 <option value="minimal">Minimal</option>
                             </select>
-                            <button className="btn btn-secondary btn-sm" onClick={handleOpenShareModal}><HiShare /> Share</button>
-                            <button className="btn btn-primary btn-sm" onClick={handleDownloadPDF}><HiDownload /> PDF</button>
+                        </div>
+                        <div className="editor-toolbar-right">
+                            <HiColorSwatch style={{ color: 'var(--text-muted)', fontSize: '1rem' }} />
+                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Theme</span>
+                            {['#4F46E5', '#6C63FF', '#059669', '#D97706', '#DC2626', '#7C3AED', '#0891B2', '#E11D48'].map((color) => (
+                                <button
+                                    key={color}
+                                    onClick={() => updateField('themeColor', color)}
+                                    title={color}
+                                    style={{
+                                        width: '22px', height: '22px', borderRadius: '50%', border: resume.themeColor === color ? '2.5px solid #fff' : '2px solid transparent',
+                                        background: color, cursor: 'pointer', boxShadow: resume.themeColor === color ? `0 0 0 2px ${color}` : 'none',
+                                        transition: 'all 0.2s', flexShrink: 0,
+                                    }}
+                                />
+                            ))}
+                            <input
+                                type="color"
+                                value={resume.themeColor}
+                                onChange={(e) => updateField('themeColor', e.target.value)}
+                                title="Custom color"
+                                style={{ width: '24px', height: '24px', border: 'none', cursor: 'pointer', borderRadius: '4px', padding: 0, background: 'transparent' }}
+                            />
                         </div>
                     </div>
 
-                    <div className="editor-layout">
-                        {/* Form Side */}
-                        <div className="editor-form">
-                            <div className="editor-tabs">
-                                {tabs.map(tab => (
-                                    <button key={tab} className={`editor-tab ${activeTab === tab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>{tab}</button>
-                                ))}
-                            </div>
+                    <div className="editor-content-wrapper" style={{ display: 'flex', gap: '30px', height: 'calc(100vh - 200px)' }}>
+                        <div className="editor-form" style={{ flex: 1, overflowY: 'auto', paddingRight: '10px' }}>
 
                             {/* Personal Info */}
                             {activeTab === 'Personal' && (
                                 <div className="editor-section">
                                     <div className="editor-section-header"><h3>Personal Information</h3></div>
+
+                                    {/* Profile Picture Upload */}
+                                    <div className="profile-upload-section">
+                                        <div className="profile-preview">
+                                            {resume.personalInfo.profilePicture ? (
+                                                <img src={resume.personalInfo.profilePicture} alt="Profile" />
+                                            ) : (
+                                                <span className="placeholder-icon">👤</span>
+                                            )}
+                                        </div>
+                                        <div className="profile-upload-controls">
+                                            <div className="profile-upload-actions">
+                                                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                                    <HiCamera /> {uploadingImg ? 'Uploading...' : 'Upload Photo'}
+                                                    <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} disabled={uploadingImg} />
+                                                </label>
+                                                {resume.personalInfo.profilePicture && (
+                                                    <button className="btn-icon" onClick={() => updatePersonalInfo('profilePicture', '')} style={{ color: '#FF4757' }}><HiTrash /></button>
+                                                )}
+                                            </div>
+                                            <div className="form-group" style={{ marginBottom: '8px' }}>
+                                                <input
+                                                    className="form-input"
+                                                    placeholder="Or paste image URL..."
+                                                    value={resume.personalInfo.profilePicture}
+                                                    onChange={(e) => updatePersonalInfo('profilePicture', e.target.value)}
+                                                    style={{ fontSize: '0.82rem', padding: '8px 12px' }}
+                                                />
+                                            </div>
+                                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', cursor: 'pointer' }}>
+                                                <input type="checkbox" checked={removeBg} onChange={(e) => setRemoveBg(e.target.checked)} />
+                                                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><HiSparkles style={{ color: 'var(--primary)' }} /> AI Remove Background</span>
+                                            </label>
+                                            <p className="profile-upload-hint">JPG, PNG or WebP. Max 5MB.</p>
+                                        </div>
+                                    </div>
+
                                     <div className="form-row">
                                         <div className="form-group">
                                             <label className="form-label">Full Name</label>
@@ -243,7 +345,8 @@ const Editor = () => {
                                         <input className="form-input" placeholder="https://johndoe.dev" value={resume.personalInfo.portfolio} onChange={(e) => updatePersonalInfo('portfolio', e.target.value)} />
                                     </div>
                                 </div>
-                            )}
+                            )
+                            }
 
                             {/* Summary */}
                             {activeTab === 'Summary' && (
@@ -258,7 +361,8 @@ const Editor = () => {
                                         <textarea className="form-input" rows={6} placeholder="Write a brief professional summary highlighting your key qualifications, experience, and career goals..." value={resume.summary} onChange={(e) => updateField('summary', e.target.value)} />
                                     </div>
                                 </div>
-                            )}
+                            )
+                            }
 
                             {/* Experience */}
                             {activeTab === 'Experience' && (
@@ -317,7 +421,8 @@ const Editor = () => {
                                         </div>
                                     )}
                                 </div>
-                            )}
+                            )
+                            }
 
                             {/* Education */}
                             {activeTab === 'Education' && (
@@ -366,7 +471,8 @@ const Editor = () => {
                                         </div>
                                     )}
                                 </div>
-                            )}
+                            )
+                            }
 
                             {/* Projects */}
                             {activeTab === 'Projects' && (
@@ -409,7 +515,8 @@ const Editor = () => {
                                         </div>
                                     )}
                                 </div>
-                            )}
+                            )
+                            }
 
                             {/* Skills */}
                             {activeTab === 'Skills' && (
@@ -428,7 +535,8 @@ const Editor = () => {
                                         <button className="btn btn-primary btn-sm" onClick={addSkill}>Add</button>
                                     </div>
                                 </div>
-                            )}
+                            )
+                            }
                         </div>
 
                         {/* Preview Side */}

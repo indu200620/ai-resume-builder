@@ -1,8 +1,11 @@
 import axios from 'axios';
 
-const API = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-});
+// In production (served from Express), use relative /api path
+// In development (Vite dev server), use full URL to Express server
+const baseURL = import.meta.env.VITE_API_URL ||
+    (import.meta.env.PROD ? '/api' : 'http://localhost:5000/api');
+
+const API = axios.create({ baseURL });
 
 // Attach token to every request
 API.interceptors.request.use((config) => {
@@ -36,6 +39,11 @@ export const parseResumeAI = (data) => API.post('/ai/parse-resume', data);
 // Upload
 export const uploadResumePDF = (formData) =>
     API.post('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+export const uploadImage = (formData) =>
+    API.post('/upload/image', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
     });
 

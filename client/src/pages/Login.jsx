@@ -1,32 +1,32 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { loginUser } from '../services/api';
+import { useDispatch, useSelector } from 'react-redux';
+import { login, clearError } from '../store/authSlice';
 import toast from 'react-hot-toast';
 
 const Login = () => {
     const [formData, setFormData] = useState({ email: '', password: '' });
-    const [loading, setLoading] = useState(false);
-    const { login } = useAuth();
+    const { loading, error, isAuthenticated } = useSelector((state) => state.auth);
+    const dispatch = useDispatch();
     const navigate = useNavigate();
+
+    useEffect(() => {
+        if (error) {
+            toast.error(error);
+            dispatch(clearError());
+        }
+        if (isAuthenticated) {
+            navigate('/dashboard');
+        }
+    }, [error, isAuthenticated, navigate, dispatch]);
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
     };
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
         e.preventDefault();
-        setLoading(true);
-        try {
-            const { data } = await loginUser(formData);
-            login(data, data.token);
-            toast.success('Welcome back!');
-            navigate('/dashboard');
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Login failed');
-        } finally {
-            setLoading(false);
-        }
+        dispatch(login(formData));
     };
 
     return (
